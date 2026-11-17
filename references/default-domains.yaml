@@ -45,6 +45,7 @@ direct_domains:
   - nature.com
   - elsevier-ae.com
   - elsevier.com
+  - editorialmanager.com # 爱思唯尔 Editorial Manager 投稿系统
   - elsevier.io
   - els-cdn.com
   - sciencedirect.com
