@@ -139,6 +139,19 @@ direct_domains:
   - iwaponline.com
   - jmlr.org
 
+  # 机构数据库、无损检测期刊、国内出版平台及投稿和跳转入口
+  - ebsco.com
+  - cas.org
+  - ingentaconnect.com
+  - bindt.org
+  - asnt.org
+  - ndt.net
+  - sciopen.com
+  - sciengine.com
+  - manuscriptcentral.com
+  - springeropen.com
+  - sprn.gr
+
   # .edu 与 .edu.cn 为两条独立的 DNS 后缀
   - edu
   - edu.cn
@@ -147,6 +160,7 @@ direct_domains:
 
 # 共享机构域名只按已核实的期刊平台主机匹配
 direct_hosts:
+  - login.openathens.net
   - www.jstage.jst.go.jp
 
 # WOS/Clarivate 或高校网站需要完全绕过系统代理时使用；不影响 Google Scholar 代理
