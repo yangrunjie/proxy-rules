@@ -5,10 +5,15 @@ google_scholar_proxy:
 direct_domains:
   # 文献检索、引文数据库与学术索引
   - webofscience.com
+  - webofknowledge.com
   - clarivate.com
   - isiknowledge.com
   - newisiknowledge.com
   - scopus.com
+  - scival.com
+  - reaxys.com
+  - clinicalkey.com
+  - embase.com
   - engineeringvillage.com
   - ebscohost.com
   - proquest.com
@@ -31,6 +36,11 @@ direct_domains:
 
   # 学术出版社与期刊平台
   - ieee.org
+  - comsoc.org
+  - embs.org
+  - signalprocessingsociety.org
+  - ieee-uffc.org
+  - ieeemagnetics.org
   - aip.org
   - acm.org
   - acs.org
@@ -76,6 +86,7 @@ direct_domains:
   - hindawi.com
   - emerald.com
   - degruyter.com
+  - degruyterbrill.com
   - brill.com
   - royalsocietypublishing.org
   - siam.org
@@ -112,14 +123,31 @@ direct_domains:
   - content.iospress.com
   - igi-global.com
 
-# 国内高校网站根域。后缀匹配会覆盖官网、研究生院、研招网和校内服务子域名
+  # 其他学协会、独立出版社及全文聚合平台
+  - ams.org
+  - asm.org
+  - astm.org
+  - sae.org
+  - informs.org
+  - biologists.com
+  - bioone.org
+  - elifesciences.org
+  - peerj.com
+  - rupress.org
+  - aacrjournals.org
+  - thieme-connect.com
+  - iwaponline.com
+  - jmlr.org
+
+  # .edu 与 .edu.cn 为两条独立的 DNS 后缀
+  - edu
   - edu.cn
   - hit.edu.cn
   - hrbeu.edu.cn
 
-# 用户明确要求全部国内高校网站直连时，额外启用该广泛后缀；只点名学校时不要启用
-broad_domestic_university_suffixes:
-  - edu.cn
+# 共享机构域名只按已核实的期刊平台主机匹配
+direct_hosts:
+  - www.jstage.jst.go.jp
 
 # WOS/Clarivate 或高校网站需要完全绕过系统代理时使用；不影响 Google Scholar 代理
 system_proxy_bypass_domains:

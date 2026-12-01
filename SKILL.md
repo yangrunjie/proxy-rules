@@ -1,95 +1,47 @@
 ---
 name: proxy-rules
-description: Build and apply software-agnostic direct-routing policies for scholarly platforms and domestic university sites across Clash/Mihomo, PAC/system proxy, and other domain-based proxy clients, while keeping Google Scholar on a valid proxy path.
+description: 自动识别电脑上已安装和实际接管流量的代理软件，配置校园网学术直连。适用于 .edu、.edu.cn、高校图书馆、期刊全文和 PDF 下载、Elsevier/ScienceDirect、Web of Science、IEEE Xplore 等平台的持久化分流与排查，保留 Google Scholar 代理。
 metadata:
-  short-description: 跨代理软件持久化配置学术与高校网站直连
+  short-description: 自动识别代理客户端并配置校园网学术直连
 ---
 
-# 学术与高校网站直连（跨代理软件）
+# 校园网学术直连
 
-为用户维护一份与代理软件无关的域名分流策略，再按当前使用的 Clash/Mihomo、系统代理/PAC 或其他代理客户端生成对应规则。默认目标是让学术数据库、出版社和国内高校网站走直连，同时让 `scholar.google.com` 保持代理。
+用户要求配置时，先识别本机代理链，再把高校、期刊、数据库、机构认证和全文下载流量送到校园出口。用户无需预先提供软件名称或端口。仅要求诊断、生成规则文件或更新本技能时，按对应范围操作。
 
-## 适用范围
+## 1. 找到实际接管流量的客户端
 
-- 用户要求把科研网站、文献数据库、出版社或国内高校官网/研究生系统改为直连、核验路由，或修复代理软件更新后失效的规则。
-- 默认域名清单见 [references/default-domains.yaml](references/default-domains.yaml)。用户点名的域名优先于默认清单，并应写入通用清单，而不是只写进某个代理客户端的临时配置。
-- 默认高校 IP 全文入口包括 IEEE Xplore（`ieeexplore.ieee.org`）、Elsevier/ScienceDirect（`elsevier.com`、`sciencedirect.com`）、ACM Digital Library（`dl.acm.org`）、SpringerLink（`link.springer.com`）、Wiley Online Library（`onlinelibrary.wiley.com`）、ACS/APS/AIP/RSC（`pubs.acs.org`、`journals.aps.org`、`pubs.aip.org`、`pubs.rsc.org`）、IOP（`iopscience.iop.org`）、Oxford Academic（`academic.oup.com`）、SAGE（`journals.sagepub.com`）、ASME、Optica、AIAA、LWW、JAMA、Lancet、Cochrane、Project Euclid、Project MUSE、World Scientific、IOS Press 和 IGI Global；完整域名以该参考文件为准。
-- 国内高校域名按根域匹配：例如 `hit.edu.cn` 覆盖哈工大官网、`hitgs.hit.edu.cn` 研究生院和 `yzb.hit.edu.cn` 研招网；`hrbeu.edu.cn` 覆盖哈工程官网、`yjsy.hrbeu.edu.cn` 研究生院和 `yjs.hrbeu.cn` 研究生系统。新增学校前先核对官方根域。
-- 按用户当前偏好，默认启用 `edu.cn` 广泛后缀，覆盖国内高校官网、研究生院、研招网和校内服务子域名；如果用户后续只要求个别学校，必须在写入前切换为具体根域清单。
-- 不处理硬件驱动、网卡驱动或系统网络驱动；不修改与分流无关的代理节点、订阅地址和凭据。
+- **Windows**：先从技能目录运行 `& ./scripts/detect-windows-proxy.ps1`。它只读检查卸载记录、运行进程、服务、当前用户系统代理及本地监听端口。看清是哪个进程接收系统代理或本地 PAC 请求，再从该进程路径、父进程或客户端界面定位管理它的前端及活动配置。便携版可能只有进程或用户目录；需要时补查开始菜单和应用数据目录。输出为空时继续检查浏览器和 TUN。
+- **macOS**：查看应用目录、运行进程和服务，用 `scutil --proxy` 核对当前网络的代理与 PAC，用 `lsof -nP -iTCP -sTCP:LISTEN` 定位对应进程。**Linux**：查已安装包、运行进程、用户服务和桌面代理设置，用 `ss -lntp` 核对端口。只提取必要字段，代理环境变量只记录是否设置。
+- **浏览器与 TUN**：确认用户下载论文的浏览器是否跟随系统代理、使用独立代理扩展或 PAC。系统代理关闭时仍要检查 TUN、透明代理、默认路由和客户端连接记录。浏览器、系统代理、TUN 可以同时生效，逐层判断。若代理指向远程地址，核对是否有本机可管理的 PAC 或浏览器规则。
+- **选择配置目标**：结合流量证据、软件版本、当前模式和活动配置区分已安装、正在运行、实际接管。多个客户端并存时只处理相关层；仍有歧义时，访问一个目标站点并核对连接归属。如果现有路径已经直连，报告观测结果即可。如果只有未启动的候选软件且无法判断用户要用哪个，再询问。
 
-## 通用策略模型
+## 2. 生成学术直连清单
 
-先建立一个中立的策略模型，再选择适配器：
+读取 [默认域名清单](references/default-domains.yaml)。`direct_domains` 是后缀，匹配根域或以“点加后缀”结尾的主机；`direct_hosts` 是精确主机。统一转小写并去掉末尾的点。生成规则时去重，可合并已被上级后缀覆盖的子域。先处理 `google_scholar_proxy` 的代理例外，再处理直连域名，其余流量沿用现有规则。
 
-- `direct_domains`：学术数据库、出版社、国内高校网站的域名后缀，动作是 `DIRECT`。
-- `proxy_domains`：必须走代理的域名，默认只有 `scholar.google.com`。不得把整个 `google.com` 放入直连清单。
-- `system_proxy_bypass_domains`：必须完全绕过系统代理/PAC 的域名，典型是依赖校园 IP 认证的 Web of Science/Clarivate；这与代理软件内部的 `DIRECT` 是两个层级。
+- 默认启用 `edu` 和 `edu.cn`，两条分别匹配 `mit.edu` 和 `lib.tsinghua.edu.cn` 等主机。用户只点名某几所学校或平台时，按指定范围生成。其他国家的高校或使用独立域名的高校，按校方公布的根域补充。
+- 广泛配置时应用整个学术清单，覆盖 Elsevier 的检索、投稿、全文和 PDF 资源，WoS/Clarivate、IEEE Xplore、学协会、国内外出版社及聚合数据库。规则匹配域名，无法从任意网址的名字判断它是否属于学术期刊。
+- 对未收录期刊，使用学校图书馆数据库导航、出版社期刊目录或用户提供的 DOI 找到正式文章页；沿“全文/PDF”按钮与机构登录跳转识别实际主机。核对归属，把必需且尚未覆盖的主机加入通用清单并重新生成规则。出版社专属域可用后缀，共用 CDN 或多租户服务只加已核实的专属主机。若同一主机混合无关业务且只能按域分流，应说明范围。
+- 批量扩展时可以用学术分类规则库发现候选域，优先采用学校订购的平台目录。核对拟加入的期刊、数据库和下载服务；整组导入可能连带 Google Scholar、镜像、商业服务或公用云。保留用户已有的明确例外。
 
-`direct_domains` 已包含常见出版社全文入口（IEEE Xplore、ScienceDirect、SpringerLink、Wiley Online Library、ACM Digital Library、ACS/APS/AIP/RSC、IOP、Oxford Academic、SAGE 等）。这些域名只表示应走直连；若某站点的高校 IP 认证仍被系统代理或 PAC 影响，适配层还必须按用户确认将其加入完全绕过清单。
+## 3. 写入生效且持久的规则入口
 
-根域规则优先使用后缀匹配，避免只覆盖首页而漏掉登录、静态资源和 PDF 下载子域名。不要用泛化的 `.cn`、单个 IP 或整个 `google.com` 替代明确的域名清单。
+备份将修改的文件或设置，保留原有规则、顺序、订阅和本地网络例外。重复运行时只更新本技能管理的条目。敏感备份保存在本机，输出只显示域名、动作和必要的配置位置，不显示订阅 URL、PAC 私密链接、节点凭据、Cookie 或 PDF 签名参数。
 
-## 代理软件适配
+| 实际接管方式 | 写入方法 |
+| --- | --- |
+| Clash / Mihomo 及其前端 | 确认处于规则模式。后缀生成 `DOMAIN-SUFFIX,<域>,DIRECT`，精确主机生成 `DOMAIN,<主机>,DIRECT`。将 Scholar 的有效代理例外及学术规则置于可能抢先匹配的规则之前。Clash Verge Rev 从活动配置定位已启用的全局脚本或规则扩展，跨订阅优先全局脚本；其他前端使用它自己的持久覆写入口。保留原脚本逻辑。 |
+| v2rayN / Xray、sing-box 及其前端 | 先确认实际内核、版本、活动路由方案和管理配置的前端。Xray 用 `domain:` 表示后缀、`full:` 表示精确主机；sing-box 按当前版本使用 `domain_suffix`、`domain` 和路由动作。两者均引用活动配置里已核实的直连及代理出站，优先编辑前端持久路由方案。 |
+| 系统手动代理 | 没有可用的客户端分流层时，对整个请求范围生成系统绕过项。Windows 精确主机只加本身，后缀按支持的语法展开为根域与 `*.根域`；高校后缀使用 `*.edu`、`*.edu.cn`。若系统设置由前端管理，优先更新前端的绕过项并核对生效值。 |
+| PAC 或浏览器代理扩展 | 编辑实际生效且可持久保存的 PAC 源或扩展规则。PAC 对精确主机或有点边界的后缀返回 `DIRECT`，Scholar 沿用已验证的代理，其余请求交回原逻辑。远程只读 PAC 从其可管理的覆写入口处理。 |
+| TUN、透明代理、其他软件 | 查当前版本支持的域名路由、活动配置和重载方式。使用内核的直连出站并检查 DNS 与出站走向。系统绕过项仍可能被 TUN 接管。若当前全局模式或 VPN 只能按 IP 分流，检查是否支持域名规则模式；涉及改变其他流量时先说明影响，无法应用则交付可导入规则或明确缺少的能力。 |
 
-### Clash / Mihomo
+客户端内部直连通常已能使用校园出口。需要让站点完全绕开系统手动代理时，合并清单中的 `system_proxy_bypass_domains`，并检查浏览器和 TUN 后续路径。Scholar 的代理目标须在活动配置中存在，核对所选出站；保留现有正常代理路径。使用订阅时，修改持久化源，重新生成运行配置。保留系统代理开关、网卡、驱动、节点和订阅设置。
 
-- 使用 `DOMAIN-SUFFIX,<domain>,DIRECT`，并放在现有规则之前。
-- `scholar.google.com` 必须先于直连规则，并指向当前配置中真实存在且不含 `DIRECT` 的代理组；不要假设代理组永远叫 `🔎 Google`、`自动选择` 或其他固定名称。
-- 单个订阅可用当前规则扩展文件的 `prepend` 段；跨订阅、跨 UID 应优先使用全局 `profiles\\Script.js`，在 `main(config, profileName)` 中动态注入规则，并先去除脚本此前注入的同域名规则。
-- 不要把生成的 `clash-verge.yaml` 当作持久化源，也不要整体覆盖订阅的 `rules` 列表。订阅更新后必须重新检查全局脚本是否仍被加载。
+## 4. 验证实际下载路径
 
-### Windows 系统代理和 PAC
-
-- 如果用户要求网站完全不进入代理软件，在 Clash Verge 中检查 `system_proxy_bypass`，在 Windows `ProxyOverride` 中加入对应的主域和通配子域，例如：
-
-  `webofscience.com;*.webofscience.com;clarivate.com;*.clarivate.com`
-
-- 使用 PAC 的客户端应在 `FindProxyForURL(url, host)` 中按域名后缀返回 `DIRECT`；Google Scholar 返回代理。不要只修改 Mihomo 规则后声称系统代理已绕过。
-- 不要擅自关闭或开启系统代理；只在用户授权的范围内维护绕过清单，并保留现有的本地网络绕过项。
-
-### 其他代理软件
-
-- 先识别软件、版本、运行模式和持久化规则入口，再把同一份通用清单转换为该软件的域名后缀规则、绕过列表或 PAC 条目。
-- 不猜测配置字段名，也不把 Clash 专用语法直接写入其他软件。若软件不支持持久化域名规则，保留通用清单并明确需要用户在软件界面导入/粘贴。
-- 用户更换代理软件时，复用 `direct_domains`、`proxy_domains` 和 `system_proxy_bypass_domains`，只重生成适配层；不要重新手工维护一套互相漂移的域名列表。
-
-## 执行流程
-
-### 1. 发现当前环境
-
-检查正在运行的代理客户端、配置根目录和当前活动配置。Windows 上常见 Clash Verge Rev 数据目录是：
-
-`%APPDATA%\\io.github.clash-verge-rev.clash-verge-rev`
-
-读取 `profiles.yaml` 或软件等价的活动配置，不要凭文件名猜测当前订阅。记录当前规则入口、代理组名称、系统代理/PAC 状态和是否有服务模式。
-
-### 2. 读取和扩展通用清单
-
-需要广泛配置时读取 [references/default-domains.yaml](references/default-domains.yaml)。用户点名的高校或平台追加到清单；同一根域只保留一条后缀规则。默认清单已按用户偏好启用 `edu.cn`；如果用户明确限定为某几所高校，则先移除广泛后缀，改用具体根域。
-
-启用 `edu.cn` 会覆盖所有中国高校子域名，必须在变更摘要中明确说明范围。哈工大和哈工程的具体根域始终可单独启用。
-
-### 3. 生成适配层并写入
-
-先备份将要修改的规则文件或应用设置，再按软件适配层写入。备份和日志中不得输出订阅 URL、token、密码或节点凭据。只修改用户指定的分流和必要的系统代理绕过项。
-
-### 4. 重载和验证
-
-- Clash/Mihomo 使用当前内核的配置校验命令，例如：
-
-  `verge-mihomo.exe -t -d <clash-data-dir> -f <generated-config>`
-
-- 服务模式下通过软件界面或服务控制通道重载，不要强制结束受保护的内核服务进程。
-- 检查生成配置中 Google Scholar 规则位于直连规则之前、目标代理组存在，学术/高校域名的直连规则位于 `rules:` 前部。
-- 在运行日志中核对 `using DIRECT` 或该软件等价的直连标记；Google Scholar 应显示代理出口。
-- 用 `curl --proxy http://127.0.0.1:<port>` 测试时，只能验证代理软件内部的规则。显式指定代理会绕过 Windows `ProxyOverride`，不能用来证明系统代理绕过成功。
-- 连接成功与机构授权分开判断：校园数据库可能要求出口 IP 在学校授权段内，直连本身不会授予订阅权限。
-
-## 安全和变更边界
-
-- 规则修改必须在用户明确要求后执行；仅诊断时不要擅自改配置。
-- 不修改硬件驱动、网卡设置、系统安全策略或无关应用配置。
-- 不把所有 `google.com`、所有 `.cn` 或未知镜像/下载站默认设为直连。
-- 若订阅更新、软件更换或代理组变更导致验证失败，先停在诊断结果，不把规则指向猜测的出口组名。
-- 完成后报告通用清单位置、适配层位置、验证结果和仍需用户在新代理软件中导入的部分。
+1. 使用该版本提供的配置检查功能，然后通过前端或服务的正常接口重载。核对运行配置的规则次序和出站。失败时还原本次变更并检查原配置恢复生效。
+2. 测覆盖边界。默认情况下，`www.mit.edu`、`lib.tsinghua.edu.cn`、`www.sciencedirect.com`、`ars.els-cdn.com`、`www.webofscience.com`、`ieeexplore.ieee.org` 应直连；`scholar.google.com` 应走代理；`notmit.edu.example.org` 和 `fakeieee.org` 应落回原规则。
+3. 使用平时下载论文的浏览器访问实际站点，通过连接记录核对域名、命中规则和最终出站。系统绕过或 PAC 需检查浏览器的有效代理决策，再核对 TUN；显式指定代理的 curl 只能验证该代理内核。涉及订阅时核对重新生成配置后条目仍在。
+4. 若用户要求验证校园订阅，选学校已购期刊的一篇非开放获取论文，检查机构识别、文章页及完整 PDF。记录成功、付费墙、需要机构登录或缺少可验证样本。仅凭首页打开、HTTP 200 或开放获取 PDF 无法确认机构订阅。报告识别到的客户端、改动位置、实测域名和未验证项。
