@@ -1,5 +1,5 @@
 interface:
-  display_name: "校园网学术直连"
+  display_name: "代理规则"
   short_description: "自动识别代理软件，配置高校、期刊、全文下载和数据库直连"
   default_prompt: "使用 $proxy-rules，自动识别当前代理软件，让 .edu、.edu.cn、Elsevier、WoS、IEEE 等学术期刊和数据库走校园网直连，保留 Google Scholar 代理。"
 
